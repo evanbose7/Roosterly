@@ -33,14 +33,17 @@ async function save(msg='Changes saved',invalidate=true){
  render();toast(msg)
  }catch{alert('Save failed or another manager updated the roster. Reloading the last saved version.');location.reload()}
 }
-function go(p,t=''){page=p;tab=t;filters={};collapsed={};dlg.close();render()}
+function go(p,t=''){
+ if(page==='Practice'&&p!=='Practice'&&location.hash==='#practice')history.replaceState(null,'',location.pathname+location.search)
+ page=p;tab=t;filters={};collapsed={};dlg.close();render()}
 function render(){
  plan=dates(month).map(d=>schedule(db,d))
  issues=plan.flatMap(d=>d.issues.map(i=>({...i,date:d.date})))
  hard=issues.filter(i=>i.type!=='Preference')
  statusNow=db.months[month]||'Preview'
  $('header').innerHTML=`<div class="row logo"><svg viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#08765f"/><path fill="white" d="M7 8h18v4H7zm0 6h13v4H7zm0 6h8v4H7z"/><path fill="#94efd2" d="M22 16h4v8h-4z"/></svg>Rosterly</div><nav>`+['Roster','Team','Brands','Time off','Conflicts'].map(p=>btn(icon(p)+p+(p==='Conflicts'&&issues.length?' <span class="badge">'+issues.length+'</span>':''),`go('${p}')`,page===p?'active':'')).join('')+`</nav><div class="row user"><span class="avatar">EB</span><div><b>Evan Bose</b><br><small>Operations Manager</small></div></div>`
- if(page==='Roster')roster()
+ if(page==='Practice')practiceView()
+ else if(page==='Roster')roster()
  else if(page==='Conflicts')conflicts()
  else directory()
 }
@@ -51,7 +54,7 @@ function chooseMonth(){modal('Select month',field('Month',`<input name="m" type=
 function roster(){
  const slots=plan.flatMap(d=>d.slots),total=slots.reduce((v,s)=>v+s.need,0),missing=slots.reduce((v,s)=>v+Math.max(0,s.need-s.ids.length),0)
  const leave=plan.flatMap(d=>Object.values(d.rows)).filter(r=>['PL','CO'].includes(r.code)).length
- main.innerHTML=title(`Monthly roster <span style="vertical-align:middle" class="draft ${statusNow==='Published'?'published':''}">${statusNow}</span>`,'Plan schedules and monitor coverage across your teams.',btn(icon('down')+' Export CSV','exportCSV()')+btn(icon('spark')+' Generate roster','generate()','primary'))+
+ main.innerHTML=title(`Monthly roster <span style="vertical-align:middle" class="draft ${statusNow==='Published'?'published':''}">${statusNow}</span>`,'Plan schedules and monitor coverage across your teams.',btn('Test conflicts','practice()')+btn(icon('down')+' Export CSV','exportCSV()')+btn(icon('spark')+' Generate roster','generate()','primary'))+
  '<div class="stats">'+[['Team','Total employees',db.staff.length,'','Team'],['check','Staffing coverage',total?+(100*(1-missing/total)).toFixed(2)+'%':'—','CO','coverage'],['Time off','Leave & comp-off days',leave,'PL','Time off'],['Conflicts','Open conflicts',hard.length,'error','Conflicts']].map(([i,l,v,c,t])=>btn(`<span class="tile ${c}">${icon(i)}</span><div><small>${l}</small><strong>${v}</strong></div>`+icon('next'),t==='coverage'?"coverage()":`go('${t}')`,'stat')).join('')+'</div>'+
  `<section class="panel"><div class="tools">${picker()}<div class="spacer"></div>`+
  [['pods','All pods'],['brands','All brands'],['processes','All processes']].map(([k,n])=>select(k,[['',n],...pairs(db[k])],filters[k],`filters.${k}=this.value;grid()`)).join('')+`<input type="search" placeholder="Search employee" aria-label="Search employee" value="${esc(filters.q)}" oninput="filters.q=this.value;grid()"></div><div class="legend">`+Object.entries(codes).map(([c,n])=>`<span><i class="cell ${c}">${c}</i>${n}</span>`).join('')+`<span><i class="cell gap error"></i>Coverage gap</span></div><div id="grid" class="scroll"></div><div class="row spread footer"><small id="count"></small><div class="row">${btn('Review conflicts','go(\'Conflicts\')')}${btn(statusNow==='Published'?'Reopen draft':'Publish roster','publish()','primary')}</div></div></section>`
@@ -117,12 +120,12 @@ function coverage(){
 function filterBrand(b){dlg.close();filters={brands:String(b)};collapsed={};render()}
 function table(headers,rows){return '<div class="panel list"><table><thead><tr>'+headers.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">No records for this view.</div>':'')+'</div>'}
 function conflicts(){
- main.innerHTML=title('Conflicts',hard.length+' blocking conflicts · '+(issues.length-hard.length)+' preference warnings',picker())+
+ main.innerHTML=title('Conflicts',hard.length+' blocking conflicts · '+(issues.length-hard.length)+' preference warnings',btn('Test conflicts','practice()','primary')+picker())+
  (issues.length?table(['Date','Issue','Brand / Process','Coverage','Cause',''],issues.map(i=>[i.date,`<span class="draft ${i.type==='Preference'?'':'error'}">${i.type}</span>`,nameOf('brands',i.b)+'<br><small>'+(i.p==null?'':nameOf('processes',i.p))+'</small>',i.ids?i.ids.length+' of '+i.need:'—',esc(i.why),i.type==='Gap'?btn('Find backup',`detail('${i.date}',${i.b},${i.p})`):btn('Edit day',`dayEdit(${i.id},'${i.date}')`)])):'<div class="panel list empty">All requirements met for '+monthName(month)+'.</div>')+`<div class="row footer">${btn('Back to roster',"go('Roster')")}</div>`
 }
 function detail(date,b,p){
  const d=schedule(db,date),ss=d.slots.filter(s=>s.b===b),gap=ss.find(s=>s.need>s.ids.length&&(p==null||s.p===p))
- const backups=gap?db.staff.filter(e=>d.rows[e.id].code==='R'&&e.skills.includes(gap.p)&&e.pref!==weekday(date)):[]
+ const backups=gap?reserves(db,d,gap.p):[]
  modal(nameOf('brands',b),`<b>${date} · ${esc(d.holiday||days[weekday(date)])}</b>`+ss.map(s=>`<div class="${s.need>s.ids.length?'notice':'box'}">${nameOf('processes',s.p)} · ${s.need?s.ids.length+' / '+s.need:'Closed'}<br>${s.ids.map(id=>nameOf('staff',id)).join(', ')}</div>`).join('')+(gap?'<h3>Available backups for '+nameOf('processes',gap.p)+'</h3><p>One reserve can cover all qualified processes at this brand for the day.</p>'+(backups.length?backups.map(e=>btn('Assign '+esc(e.name),`pin(${e.id},'${date}',${b})`)).join(''):'<p>No free qualified reserve. Review assignments or add capacity.</p>'):''),null,'',btn('Edit brand',`edit('brands',${b})`))
 }
 function put(map,date,id,value){
@@ -212,5 +215,10 @@ function edit(k,id){
  save(labels[k]+' saved · schedules recalculated')
  })
 }
-init()
+function routePractice(){
+ if(location.hash==='#practice')practice()
+ else if(page==='Practice')go('Roster')
+}
+init().then(routePractice)
+window.addEventListener('hashchange',routePractice)
 

@@ -58,3 +58,17 @@ test('full month can be repaired with four backup days',()=>{
  for(const [n,b] of [[3,20],[8,0],[11,6],[17,2]])db.pins[dates('2026-12')[n-1]]={35:b}
  assert.deepEqual(dates('2026-12').flatMap(date=>schedule(db,date).issues),[])
 })
+test('all practice scenarios start and end clean, with expected issues in between',()=>{
+ const fs=require('node:fs'),vm=require('node:vm')
+ const context={module:{}}
+ vm.runInNewContext(['engine.js','practice.js'].map(f=>fs.readFileSync(__dirname+'/'+f,'utf8')).join('\n'),context)
+ const {scenario,reserves}=context.module.exports
+ for(const [n,count] of [2,1,2,1,1,1,2].entries()){
+  assert.equal(scenario(n,0).day.issues.length,0)
+  const {day,state}=scenario(n,1)
+  assert.equal(day.issues.length,count)
+  assert.equal(day.issues[0].type,['Gap','Gap','Gap','Clash','Clash','Preference','Gap'][n])
+  if(n===6)assert.equal(reserves(state,day,0).length,0)
+  assert.equal(scenario(n,2).day.issues.length,0)
+ }
+})

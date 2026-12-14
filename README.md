@@ -74,3 +74,7 @@ I would start with versioned approvals and a before-and-after comparison so mana
 - app.js and template.html contain the interface, persistence and export.
 - build.js combines those files into the standalone index.html. Rebuild after editing.
 - server.js offers an optional SQLite backend. test.js uses Node's built-in test runner.
+
+## Guided conflict tests
+
+Choose **Test conflicts** on Roster or Conflicts. The seven cases in practice.js each use an isolated sample day and the live scheduling logic. Trigger the change, compare before and after, then apply the suggested fix. Each case is independent of saved data. Publication results describe only the test day.

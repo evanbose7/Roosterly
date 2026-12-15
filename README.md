@@ -1,16 +1,31 @@
-# Rosterly
+# Rosterly · Smart Roster Management System
+
+**Evan Bose** · [LinkedIn](https://www.linkedin.com/in/evan-bose-6b610a387/) · [Approach note](APPROACH.md) · [Watch or download the 3 min 27 sec walkthrough](docs/walkthrough.mp4)
 
 A monthly operations planner for the Datastraw internship assessment. The fictional December 2026 workspace has 38 employees, 25 brands, five pods and four processes. It starts with seven deliberate staffing shortages.
+
+![December roster showing employee availability, staffing coverage and conflicts](docs/roster.png)
+
+## Quick review
+
+1. Open the app and select **Test conflicts**. These exercises leave saved data untouched.
+2. Select **No coverage**, then **Give Aarav planned leave**. Both Bloom & Co processes fall from 1/1 to 0/1. Choose **Assign Amit to Bloom & Co** to restore coverage.
+3. In **Insufficient staffing**, mark Zoya unavailable. Peak Fit drops from 2/2 to 1/2 for Monday support. The first number counts assigned people and the second gives the minimum.
+4. In **Leave conflict**, approve Amit’s leave after his assignment. The conflict blocks publication even when coverage is adequate. Remove his assignment to keep the leave.
+
+The captioned walkthrough covers generation at 0:09, client calendars at 0:45, staffing and conflicts at 1:03, backup selection at 1:57, a new absence at 2:24 and publication at 3:09. Download the MP4 from its GitHub file page if playback is unavailable.
 
 ## Run
 
 Open index.html in a modern browser. It has no external scripts, fonts or API keys. Use the same browser and file location to keep changes. Browser storage policies vary for local files. If storage is blocked, the app reports session-only mode.
 
-For a shared database, use Node.js 22.13 or newer (tested with Node 24). Run these commands in the extracted project directory.
+For a shared database, use Node.js 22.13 or newer (tested with Node 24). Run these commands from the repository root after cloning or extracting the ZIP.
 
-    node --test test.js
-    node build.js
-    node server.js
+```sh
+npm test
+npm run build
+npm start
+```
 
 Open http://127.0.0.1:3000 in a browser. No install step is required. Node may display an experimental SQLite notice. The included .env.example documents optional settings. Copy it to .env and use node --env-file=.env server.js to load it. The server initializes a fresh sample database independently of browser-only data. Set DB_PATH to a new file for a clean demo.
 
@@ -31,6 +46,12 @@ The server binds to loopback. A trusted team deployment needs a private authenti
 - Time off records approved leave, comp-offs, unavailable days and holidays. Each entry covers one date. Use the calendar arrows to browse months. A manual work assignment that collides with newly recorded leave raises a clash. Choose Edit day → Remove assignment to keep the absence and clear the conflict. During planned leave, a comp-off or unavailability, work assignments are locked. To resume scheduling, open the day or the Time off record and confirm cancellation separately. The preview shows whether an earlier assignment will resume. To change the absence type or date, cancel and add a new entry.
 - Roster supports company, pod, brand, process and individual views. Search by full name to isolate an employee. Click a person's name to edit assignments. Filtered coverage counts remain company-wide. The dash marks a closed process or work elsewhere. OFF also covers idle days without open primary work. R means an unassigned reserve.
 - The coverage percentage caps each process at its required count. Surplus agents never cancel out a shortfall. A preference warning can be accepted during publication. A gap or invalid manual assignment blocks it.
+
+## Architecture
+
+The browser reads and writes a versioned workspace through `GET /api/state` and `PUT /api/state` when the SQLite server is present. The server checks the workspace version and protects absence records. The browser calculates the roster and gates publication. A production deployment would also need server-side checks for publication and role-based permissions.
+
+The standalone build uses browser storage instead. Edit the source files, then run `npm run build` and commit the generated `index.html` with them. For a static demo, publish only that file. Never publish a live SQLite file, an environment file or staff records.
 
 ## How the system works
 
@@ -70,6 +91,7 @@ I would start with versioned approvals and a before-and-after comparison so mana
 
 ## Source map
 
+- practice.js implements the seven isolated scenarios.
 - engine.js contains sample data, daily assignment and validation.
 - app.js and template.html contain the interface, persistence and export.
 - build.js combines those files into the standalone index.html. Rebuild after editing.

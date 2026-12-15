@@ -82,4 +82,20 @@ function schedule(db,date){
  }
  return {date,rows,slots,issues,holiday}
 }
-if(typeof module!=='undefined')module.exports={sample,schedule,dates}
+// Compare persisted and proposed assignments. Leave approval may retain a
+// previous work pin for review, but cannot create or move one.
+function validAbsenceChange(previous,next,cancellation){
+ const datesToCheck=new Set([...Object.keys(previous.events),...Object.keys(next.events)])
+ for(const date of datesToCheck){
+  const before=previous.events[date]||{},after=next.events[date]||{}
+  for(const id of new Set([...Object.keys(before),...Object.keys(after)])){
+   const oldPin=previous.pins[date]?.[id],newPin=next.pins[date]?.[id]
+   if(typeof newPin==='number'&&oldPin!==newPin)return false
+   if(before[id]!==undefined&&before[id]!==after[id]){
+    if(after[id]!==undefined||cancellation?.date!==date||String(cancellation.id)!==id||cancellation.code!==before[id])return false
+   }
+  }
+ }
+ return true
+}
+if(typeof module!=='undefined')module.exports={sample,schedule,dates,validAbsenceChange}

@@ -72,3 +72,35 @@ test('all practice scenarios start and end clean, with expected issues in betwee
   assert.equal(scenario(n,2).day.issues.length,0)
  }
 })
+const {validAbsenceChange}=require('./engine')
+for(const code of ['PL','CO','NA']){
+ test(code+' locks work until a separate confirmed cancellation',()=>{
+  const saved=sample()
+  saved.events[d]={35:code}
+  const next=structuredClone(saved)
+  next.pins[d]={35:0}
+  assert.equal(validAbsenceChange(saved,next),false)
+  delete next.events[d][35]
+  const cancel={date:d,id:35,code}
+  assert.equal(validAbsenceChange(saved,next,cancel),false)
+  delete next.pins[d][35]
+  assert.equal(validAbsenceChange(saved,next),false)
+  assert.equal(validAbsenceChange(saved,next,cancel),true)
+  const work=structuredClone(next)
+  work.pins[d][35]=0
+  assert.equal(validAbsenceChange(next,work),true)
+ })
+}
+test('late approval keeps a clash until the earlier assignment is removed',()=>{
+ const saved=sample()
+ saved.pins[d]={35:0}
+ const late=structuredClone(saved)
+ late.events[d]={35:'PL'}
+ assert(validAbsenceChange(saved,late))
+ assert.equal(schedule(late,d).issues[0].type,'Clash')
+ const clear=structuredClone(late)
+ delete clear.pins[d][35]
+ assert(validAbsenceChange(late,clear))
+ assert.equal(schedule(clear,d).issues.length,0)
+ assert.equal(schedule(clear,d).rows[35].code,'PL')
+})

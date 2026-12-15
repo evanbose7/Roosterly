@@ -93,7 +93,23 @@ function schedule(db,date){
  }
  return {date,rows,slots,issues,holiday}
 }
-if(typeof module!=='undefined')module.exports={sample,schedule,dates}
+// Compare persisted and proposed assignments. Leave approval may retain a
+// previous work pin for review, but cannot create or move one.
+function validAbsenceChange(previous,next,cancellation){
+ const datesToCheck=new Set([...Object.keys(previous.events),...Object.keys(next.events)])
+ for(const date of datesToCheck){
+  const before=previous.events[date]||{},after=next.events[date]||{}
+  for(const id of new Set([...Object.keys(before),...Object.keys(after)])){
+   const oldPin=previous.pins[date]?.[id],newPin=next.pins[date]?.[id]
+   if(typeof newPin==='number'&&oldPin!==newPin)return false
+   if(before[id]!==undefined&&before[id]!==after[id]){
+    if(after[id]!==undefined||cancellation?.date!==date||String(cancellation.id)!==id||cancellation.code!==before[id])return false
+   }
+  }
+ }
+ return true
+}
+if(typeof module!=='undefined')module.exports={sample,schedule,dates,validAbsenceChange}
 </script><script>// Each scenario runs on an independent sample. Never pass the saved workspace here.
 function reserves(state,day,process){
  return state.staff.filter(e=>day.rows[e.id].code==='R'&&e.skills.includes(process)&&e.pref!==weekday(day.date))
@@ -196,11 +212,11 @@ async function init(){
  if(!shared)try{db=JSON.parse(localStorage.getItem('rosterly-v1')||'null')}catch{toast('Storage unavailable · session only')}
  db??=sample();render()
 }
-async function save(msg='Changes saved',invalidate=true){
+async function save(msg='Changes saved',invalidate=true,cancellation){
  if(invalidate)for(let k in db.months)if(invalidate===true||invalidate.includes(k))db.months[k]='Draft'
  dlg.close()
  try{
- if(shared){let r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({db,version})});if(!r.ok)throw Error();version++}
+ if(shared){let r=await fetch('/api/state',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({db,version,cancellation})});if(!r.ok)throw Error();version++}
  else try{localStorage.setItem('rosterly-v1',JSON.stringify(db))}catch{msg='Storage unavailable · session only'}
  render();toast(msg)
  }catch{alert('Save failed or another manager updated the roster. Reloading the last saved version.');location.reload()}
@@ -304,8 +320,34 @@ function put(map,date,id,value){
  map[date]??={}
  if(value==null)delete map[date][id];else map[date][id]=value
 }
-function pin(id,date,b){put(db.pins,date,id,b);save('Backup assigned · coverage recalculated',[month])}
+function pin(id,date,b){
+ if(db.events[date]?.[id])return alert('Cancel the absence before assigning work.')
+ put(db.pins,date,id,b);save('Backup assigned · coverage recalculated',[month])}
+function reviewAbsence(id,date){
+ const code=db.events[date][id],b=db.pins[date]?.[id]
+ const clash=typeof b==='number'
+ const label=code==='PL'?'Cancel leave':code==='CO'?'Cancel comp-off':'Remove unavailability'
+ const info='<div class="box">'+nameOf('staff',id)+' · '+date+'<br><b>'+codes[code]+'</b></div>'
+ const message=clash?'<div class="notice">The earlier assignment to '+nameOf('brands',b)+' conflicts with this absence. Remove the assignment to keep the absence and clear the conflict.</div>':''
+ modal('Work assignment locked',info+message+'<p>To assign work, first cancel this absence. To change the date or type, cancel it and add a new entry.</p>',
+ null,'', (clash?btn('Remove assignment','clearWork()','primary'):'')+btn(label,'confirmAbsence()','red'))
+ window.clearWork=()=>{
+  put(db.pins,date,id,null)
+  save('Assignment removed · absence kept',[date.slice(0,7)])
+ }
+ window.confirmAbsence=()=>{
+  const preview=structuredClone(db)
+  put(preview.events,date,id,null)
+  const r=schedule(preview,date).rows[id]
+  const result=r.code==='W'?'Will work at '+nameOf('brands',r.b):codes[r.code]
+  modal(label+'?',info+'<div class="notice">After cancellation · '+result+'</div><p>The schedule will be recalculated immediately. Any existing manual assignment will be checked again.</p>',()=>{
+   put(db.events,date,id,null)
+   save('Absence cancelled · roster updated',[date.slice(0,7)],{id,date,code})
+  },'Confirm cancellation')
+ }
+}
 function dayEdit(id,date){
+ if(db.events[date]?.[id])return reviewAbsence(id,date)
  const e=get('staff',id),d=schedule(db,date),r=d.rows[id]
  const options=db.brands.filter(b=>b.rules.some(s=>e.skills.includes(s.p)||e.jobs.some(j=>j.b===b.id&&j.p===s.p)))
  const current=db.events[date]?.[id]??db.pins[date]?.[id]??''
@@ -323,7 +365,11 @@ function dayEdit(id,date){
  window.impact=preview;preview()
 }
 function applyDay(state,id,date,v){
- put(state.events,date,id,['PL','CO','NA'].includes(v)?v:null)
+ if(state.events[date]?.[id])throw new Error('Cancel the absence before assigning work.')
+ if(['PL','CO','NA'].includes(v)){
+  put(state.events,date,id,v)
+  return
+ }
  put(state.pins,date,id,v==='OFF'?v:v!==''&&Number.isInteger(+v)?+v:null)
 }
 function exportCSV(){
@@ -348,10 +394,13 @@ function directory(){
  if(time)main.innerHTML+=table(['Date','Details',''],plan.flatMap(d=>(k==='events'?Object.entries(db.events[d.date]||{}).map(([id,v])=>[id,nameOf('staff',id)+' · '+codes[v]]):d.holiday?[[-1,esc(d.holiday)]]:[]).map(([id,n])=>[d.date,n,btn('Edit',`absence('${k}','${d.date}',${id})`)])))
 }
 function absence(k,date,id){
+ if(k==='events'&&date)return reviewAbsence(id,date)
  const holiday=k==='holidays',start=date||month+'-01'
  function clear(){if(holiday)delete db.holidays[date];else put(db.events,date,id,null)}
- modal((date?'Edit ':'Add ')+labels[k].toLowerCase(),field('Date',`<input type="date" name="date" required value="${start}">`)+(holiday?field('Holiday name',input(db.holidays[start]||'')):field('Employee',select('staff',pairs(db.staff),id))+field('Type',select('type',['PL','CO','NA'].map(x=>[x,codes[x]]),db.events[start]?.[id])))+'<p>Replaces any existing entry for this date and person. Manual work during an absence will be flagged.</p>',f=>{
- const d=f.get('date');if(date)clear()
+ modal((date?'Edit ':'Add ')+labels[k].toLowerCase(),field('Date',`<input type="date" name="date" required value="${start}">`)+(holiday?field('Holiday name',input(db.holidays[start]||'')):field('Employee',select('staff',pairs(db.staff),id))+field('Type',select('type',['PL','CO','NA'].map(x=>[x,codes[x]]),db.events[start]?.[id])))+'<p>Existing work assignments that conflict with an absence will be flagged.</p>',f=>{
+ const d=f.get('date')
+ if(!holiday&&db.events[d]?.[f.get('staff')])return alert('An absence already exists. Cancel it in Time off before replacing it.')
+ if(date)clear()
  if(holiday)db.holidays[d]=f.get('name').trim();else put(db.events,d,f.get('staff'),f.get('type'))
  month=d.slice(0,7);save('Calendar updated',[month,date?.slice(0,7)])
  },'Save changes',date?btn('Remove','removeEntry()','red'):'')

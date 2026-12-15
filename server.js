@@ -1,7 +1,7 @@
 // Trusted local deployment only. Use a reverse proxy with authentication for a team.
 const http=require('node:http'),fs=require('node:fs')
 const {DatabaseSync}=require('node:sqlite')
-const {sample}=require('./engine')
+const {sample,validAbsenceChange}=require('./engine')
 const sql=new DatabaseSync(process.env.DB_PATH||'roster.sqlite')
 sql.exec('CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY, version INTEGER, data TEXT)')
 sql.prepare('INSERT OR IGNORE INTO workspace VALUES (1,0,?)').run(JSON.stringify(sample()))
@@ -20,8 +20,11 @@ const server=http.createServer(async(req,res)=>{
  let body=''
  req.setEncoding('utf8')
  for await(const chunk of req){body+=chunk;if(body.length>4000000)return send(413)}
- const {db,version}=JSON.parse(body)
+ const {db,version,cancellation}=JSON.parse(body)
  if(!['staff','pods','brands','processes'].every(k=>Array.isArray(db[k]))||!['months','pins','events','holidays'].every(k=>db[k]&&typeof db[k]==='object'))return send(400)
+ const current=sql.prepare('SELECT version,data FROM workspace WHERE id=1').get()
+ if(version!==current.version)return send(409)
+ if(!validAbsenceChange(JSON.parse(current.data),db,cancellation))return send(422,JSON.stringify({error:'Cancel the absence separately before assigning work.'}))
  const result=sql.prepare('UPDATE workspace SET version=version+1,data=? WHERE id=1 AND version=?').run(JSON.stringify(db),version)
  send(result.changes?204:409)
  }catch{send(400)}

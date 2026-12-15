@@ -1,0 +1,10 @@
+docs/
+*.sqlite*
+.env*
+README.md
+APPROACH.md
+test.js
+hosted.test.js
+railway.json
+server.js
+dist/

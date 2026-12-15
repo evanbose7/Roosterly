@@ -23,7 +23,7 @@ The captioned walkthrough covers generation at 0:09, client calendars at 0:45, s
 
 Open index.html in a modern browser. It has no external scripts, fonts or API keys. Use the same browser and file location to keep changes. Browser storage policies vary for local files. If storage is blocked, the app reports session-only mode.
 
-For a shared database, use Node.js 22.13 or newer (tested with Node 24). Run these commands from the repository root after cloning or extracting the ZIP.
+For a shared database, use Node.js 24. Run these commands from the repository root after cloning or extracting the ZIP.
 
 ```sh
 npm test
@@ -104,3 +104,14 @@ I would start with versioned approvals and a before-and-after comparison so mana
 ## Guided conflict tests
 
 Choose **Test conflicts** on Roster or Conflicts. The seven cases in practice.js each use an isolated sample day and the live scheduling logic. Trigger the change, compare before and after, then apply the suggested fix. Each case is independent of saved data. Publication results describe only the test day.
+
+## Running the split deployment
+
+Use Node 24. Keep the two services on the same release.
+
+1. On Railway, create a service from this repo and mount one persistent volume at `/data`. Use one replica for SQLite. Set `PORT=8080`, `DB_PATH=/data/roster.sqlite` and `ROSTERLY_API_KEY` to a random 32-byte secret generated with `openssl rand -hex 32`. The start command is `node server.js`.
+2. Route the Railway service domain to port 8080. Check that `GET /health` returns 200 and unauthenticated `GET /api/state` returns 401. Only the Vercel server function should have the service key.
+3. Import the repository root on Vercel with the Other preset. Set the same `ROSTERLY_API_KEY` and set `RAILWAY_API_URL` to the Railway HTTPS origin. Never put the key in browser code, Git or the static build. The build produces `dist/index.html` and Vercel serves `api/state.js` as a same-origin gateway.
+4. Open two browser profiles. Save a change in the first and reload both. Only the first profile should show the change. The HttpOnly cookie lasts 30 days. Clearing it starts a fresh demo. Inactive records are removed 30 days after the last save. Use fictional data only.
+
+The API stores changes only after the first write, rejects stale versions and caps the number of saved demo workspaces. For real staff records, add authentication, access controls, backups and audited approval history.

@@ -1,10 +1,14 @@
 # Rosterly · Smart Roster Management System
 
+**[Open the live demo](https://rosterly-evan-bose.reedycedar128.chatgpt.site)** · [Try the seven conflict exercises](https://rosterly-evan-bose.reedycedar128.chatgpt.site/#practice)
+
 **Evan Bose** · [LinkedIn](https://www.linkedin.com/in/evan-bose-6b610a387/) · [Approach note](APPROACH.md) · [Watch or download the 3 min 27 sec walkthrough](docs/walkthrough.mp4)
 
 A monthly operations planner for the Datastraw internship assessment. The fictional December 2026 workspace has 38 employees, 25 brands, five pods and four processes. It starts with seven deliberate staffing shortages.
 
 ![December roster showing employee availability, staffing coverage and conflicts](docs/roster.png)
+
+The GitHub repository is named Roosterly. The app uses the name Rosterly.
 
 ## Quick review
 
@@ -29,7 +33,7 @@ npm start
 
 Open http://127.0.0.1:3000 in a browser. No install step is required. Node may display an experimental SQLite notice. The included .env.example documents optional settings. Copy it to .env and use node --env-file=.env server.js to load it. The server initializes a fresh sample database independently of browser-only data. Set DB_PATH to a new file for a clean demo.
 
-The server binds to loopback. A trusted team deployment needs a private authenticated reverse proxy preserving the Host header, TLS and persistent disk. The demo has no user authentication or role enforcement. Keep real employee records out of it. A static host serving index.html alone gives each browser separate demo data. It must return 404 or HTML for /api/state. No public deployment is included.
+The server binds to loopback. A trusted team deployment needs a private authenticated reverse proxy preserving the Host header, TLS and persistent disk. The demo has no user authentication or role enforcement. Keep real employee records out of it. A static host serving index.html alone gives each browser separate demo data. It must return 404 or HTML for /api/state. The public demo runs on ChatGPT Sites with the shared API disabled. It stores edits in the visitor’s browser. Open it in a fresh browser profile for an untouched sample.
 
 ## Reproduce the change scenario
 
